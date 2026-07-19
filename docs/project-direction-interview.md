@@ -1,9 +1,10 @@
 # Radio Chatter project-direction and implementation interview
 
-**Status:** Active
+**Status:** Paused
 **Started:** 2026-07-19T18:55:24+0800 (AWST)
 **Project-direction phase completed:** 2026-07-19T20:07:19+0800 (AWST)
 **Implementation-direction phase started:** 2026-07-19T20:10:55+0800 (AWST)
+**Implementation-direction phase paused:** 2026-07-20T00:34:32+0800 (AWST)
 **Timezone:** Australia/Perth (AWST)
 
 ## Source basis
@@ -25,7 +26,7 @@ Continue the interview and durable record into implementation decisions. Archite
 
 ## Calibrated direction
 
-Radio Chatter should begin with a shared communications-log milestone that supports both intended futures: duty-officer situational awareness and incident base-radio logging. A source-neutral, deployable listener accepts an ffmpeg-compatible audio URI, extracts clips of continuous conversation, buffers through outages, and uploads to a central backend; the listener performs no transcription or AI. Segmentation prioritises completeness with generous context, tolerating silence, false positives, and occasional merging of nearby exchanges rather than clipping or losing traffic. This should preserve sender/receiver exchanges separated by short pauses; diarisation is expected to help distinguish speakers and accidentally merged transmissions, but that remains to be validated. Each uploaded source clip remains immutable evidence. Processing may derive one or more logical transmissions, speaker turns, transcripts, or cleaned artefacts from it, and the design must leave room to reprocess the same source with different parameters without rewriting the evidence. Processing runs and their outputs are append-only: each records its workflow version, models, parameters, timestamps, status, and artefacts, while a separate designation identifies the current interpretation. Append-only tables are the default throughout the data model unless a concrete reason justifies deletion or overwriting. Multiple listener lifecycles may contribute to one durable logical-channel log, whether the channel is indefinite like 6IP or finite and incident-specific. The restricted website presents timestamp, inferred sender and recipient, transcript and confidence, and source-audio playback. Signed-in users may record attributable overrides without erasing machine output. Missing a transmission is the primary failure; imperfect inference is tolerable when uncertainty and audio fallback are clear, and approximately 30 seconds of latency is acceptable. The milestone is validated by a sustained 6IP shadow run demonstrating reliable capture, usable transcripts, and correct replay. Intelligence features follow only after that foundation is credible.
+Radio Chatter should begin with a shared communications-log milestone that supports both intended futures: duty-officer situational awareness and incident base-radio logging. A source-neutral, deployable listener accepts an ffmpeg-compatible audio URI, extracts clips of continuous conversation, buffers through outages, and uploads to a central backend; the listener performs no transcription or AI. Segmentation prioritises completeness with generous context, tolerating silence, false positives, and occasional merging of nearby exchanges rather than clipping or losing traffic. This should preserve sender/receiver exchanges separated by short pauses; diarisation is expected to help distinguish speakers and accidentally merged transmissions, but that remains to be validated. Each uploaded source clip remains immutable evidence. Processing may derive one or more logical transmissions, speaker turns, transcripts, or cleaned artefacts from it, and the design must leave room to reprocess the same source with different parameters without rewriting the evidence. Processing runs and their outputs are append-only: each records its workflow version, models, parameters, timestamps, status, and artefacts, while a separate designation identifies the current interpretation. Append-only tables are the default throughout the data model unless a concrete reason justifies deletion or overwriting. A human-reviewed correction remains the current operational interpretation; later machine runs are append-only candidates and cannot silently displace it without review. Multiple listener lifecycles may contribute to one durable logical-channel log, whether the channel is indefinite like 6IP or finite and incident-specific. The restricted website presents timestamp, inferred sender and recipient, transcript and confidence, and source-audio playback. Signed-in users may record attributable overrides without erasing machine output. Missing a transmission is the primary failure; imperfect inference is tolerable when uncertainty and audio fallback are clear, and approximately 30 seconds of latency is acceptable. The milestone is validated by a sustained 6IP shadow run demonstrating reliable capture, usable transcripts, and correct replay. Intelligence features follow only after that foundation is credible.
 
 Retention currently leans indefinite because only conversation clips are stored and few indefinite channels are expected, but the final policy is deferred until measured storage growth or a governance requirement makes the decision timely. FOV Raspberry Pi/SDR capture, fine-tuning from overrides, exact confidence semantics, and higher-level duty-officer/base-radio workflows remain later decisions rather than blockers for the shared-log milestone.
 
@@ -82,6 +83,7 @@ For the deployed MVP, the backend is deliberately narrow rather than absent. A f
 | C24 | Listener segmentation prioritises completeness over storage and processing efficiency. | Michael, Q26 | Use generous context and tolerate silence, false positives, and occasional merged exchanges rather than clipping or missing radio traffic. | Active |
 | C25 | Uploaded source clips are immutable evidence; logical transmissions, speaker turns, transcripts, and cleaned media are derived artefacts. | Michael, Q27 | Processing and later reprocessing may reinterpret or regenerate derived outputs without modifying the captured source. | Active |
 | C26 | Data tables are append-only by default; deletion or overwriting requires a concrete justification. | Michael, Q28 | Processing runs and outputs accumulate with full provenance, while separate references or projections identify the current interpretation. | Active |
+| C27 | A reviewed human correction remains the current operational interpretation across later machine runs until another explicit review decision supersedes it. | Michael, Q29 | New machine output is retained as a candidate and cannot silently replace reviewed transcript, attribution, or boundaries. | Active |
 
 ### Unknowns
 
@@ -118,7 +120,7 @@ For the deployed MVP, the backend is deliberately narrow rather than absent. A f
 | U29 | How conservative listener-side speech segmentation should be. | Missing a transmission is the primary trust failure, while more pre-roll, post-roll, silence, and false positives increase storage and processing cost. | Completeness first: preserve generous context and accept silence, false positives, and occasional merging. | Resolved |
 | U30 | Whether an uploaded candidate clip is itself the durable transmission record or immutable evidence from which one or more logical transmissions or speaker turns are derived. | Conservative segmentation may combine nearby exchanges, while diarisation and later processing may identify boundaries not known at capture time. | Preserve the source clip as immutable evidence and derive logical transmissions, turns, and other cleaned artefacts from it. | Resolved |
 | U31 | What history and provenance to retain when one source clip is processed repeatedly with different workflow versions, models, or parameters. | Determines whether derived results are append-only, replaceable, comparable, and safely associated with human overrides. | Retain every processing run and output; mark one successful run as the current interpretation without deleting or overwriting earlier data. | Resolved |
-| U32 | How an existing human correction behaves when a later processing run produces a new machine interpretation or changes derived boundaries. | A new model must not silently erase reviewed operational knowledge, but a correction tied to an old segmentation may not map cleanly to a new one. | Michael's correction-authority judgement. | Open |
+| U32 | How an existing human correction behaves when a later processing run produces a new machine interpretation or changes derived boundaries. | A new model must not silently erase reviewed operational knowledge, but a correction tied to an old segmentation may not map cleanly to a new one. | Preserve the reviewed interpretation as current; retain later machine runs as candidates requiring review before promotion. | Resolved |
 
 ### Learnings
 
@@ -169,6 +171,7 @@ For the deployed MVP, the backend is deliberately narrow rather than absent. A f
 | L43 | Short gaps may separate sender and receiver speech within one logical exchange, so aggressive silence splitting could fragment useful context; the accepted counter-risk is merging two transmissions that occur close together. | Michael, Q26 |
 | L44 | Later cleanup passes may address common capture or segmentation defects and generate new derived artefacts; the same immutable clip may therefore need reprocessing with different parameters. | Michael, Q27 |
 | L45 | Processing history is append-only by default: later runs coexist with earlier results rather than deleting or overwriting them. | Michael, Q28 |
+| L46 | New machine output does not automatically outrank reviewed human judgement; promotion of a later candidate is an explicit review action. | Michael, Q29 |
 
 ### Deferred decisions
 
@@ -187,20 +190,9 @@ For the deployed MVP, the backend is deliberately narrow rather than absent. A f
 
 The project-direction phase established the product outcome, shared first milestone, capture and channel boundaries, primary failure priority, operator fallback and correction authority, access boundary, offline behaviour, and validation path. Michael then authorised a second interview phase focused on implementation direction.
 
-## Pending question
+## Interview pause
 
-**Q29 — Human corrections after reprocessing**
-
-**Question:** A user has corrected a transcript or station attribution, then a later processing run produces a different machine interpretation or changes the derived boundaries. Which result should the log treat as current?
-
-- **A. Human correction remains authoritative:** carry it forward across later processing until a user explicitly supersedes or withdraws it.
-- **B. New run starts unreviewed:** retain the correction against the earlier run, but show the newest machine result as current without applying that correction.
-- **C. Preserve the reviewed interpretation:** keep displaying the corrected result; show the new machine run as a candidate requiring review before it can become current.
-- **D. Another precedence rule.**
-
-My recommendation is **C**. It keeps reviewed operational information authoritative without pretending an old correction can always be mapped safely onto changed time boundaries.
-
-**Purpose:** Define the precedence between append-only machine runs and append-only human judgement without silently losing either.
+The implementation-direction interview is paused at Michael's request after Q29. No question is pending. The calibrated direction and registers above are the current implementation input; unresolved and deferred decisions remain explicit rather than being silently completed.
 
 ## Chronological record
 
@@ -1100,12 +1092,26 @@ My recommendation is **C**. It keeps reviewed operational information authoritat
 
 **Evidence basis:** Q6–Q7, Q27–Q28; C5–C7 and C25–C26; U32; L16–L18 and L44–L45.
 
-**Answer received:** _Pending_
+**Answer received:** 2026-07-20T00:34:32+0800 (AWST)
 
-**Answer:** _Pending_
+**Answer:**
 
-**Interpretation:** _Pending_
+> C.
 
-**Effect:** _Pending_
+**Interpretation:** A human-reviewed interpretation remains operationally current even when a later processing run produces new machine output or different boundaries. The later run is preserved as a candidate, and making it current requires an explicit review decision rather than an automatic newest-run-wins rule.
 
-**Register updates:** _Pending_
+**Effect:** Resolves correction precedence across reprocessing and closes the immediate provenance frontier. The implementation-direction interview is paused for synthesis rather than marked complete.
+
+**Register updates:** C27 and L46 added; U32 resolved.
+
+#### Interview pause after Q29
+
+**Received:** 2026-07-20T00:34:32+0800 (AWST)
+
+**Direction:**
+
+> Let's pause here and look back over the interview so far.
+
+**Interpretation:** Stop asking implementation questions and assess whether the accumulated direction is sufficient to begin the MVP. Provide a product-level synthesis without drafting a specification, implementation plan, or code.
+
+**Effect:** Marks the implementation-direction interview paused with no pending question. The existing interview-only phase boundary remains active.
