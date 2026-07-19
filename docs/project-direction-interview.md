@@ -25,7 +25,7 @@ Continue the interview and durable record into implementation decisions. Archite
 
 ## Calibrated direction
 
-Radio Chatter should begin with a shared communications-log milestone that supports both intended futures: duty-officer situational awareness and incident base-radio logging. A source-neutral, deployable listener accepts an ffmpeg-compatible audio URI, extracts clips of continuous conversation, buffers through outages, and uploads to a central backend; the listener performs no transcription or AI. Segmentation prioritises completeness with generous context, tolerating silence, false positives, and occasional merging of nearby exchanges rather than clipping or losing traffic. This should preserve sender/receiver exchanges separated by short pauses; diarisation is expected to help distinguish speakers and accidentally merged transmissions, but that remains to be validated. Multiple listener lifecycles may contribute to one durable logical-channel log, whether the channel is indefinite like 6IP or finite and incident-specific. The restricted website presents timestamp, inferred sender and recipient, transcript and confidence, and source-audio playback. Signed-in users may record attributable overrides without erasing machine output. Missing a transmission is the primary failure; imperfect inference is tolerable when uncertainty and audio fallback are clear, and approximately 30 seconds of latency is acceptable. The milestone is validated by a sustained 6IP shadow run demonstrating reliable capture, usable transcripts, and correct replay. Intelligence features follow only after that foundation is credible.
+Radio Chatter should begin with a shared communications-log milestone that supports both intended futures: duty-officer situational awareness and incident base-radio logging. A source-neutral, deployable listener accepts an ffmpeg-compatible audio URI, extracts clips of continuous conversation, buffers through outages, and uploads to a central backend; the listener performs no transcription or AI. Segmentation prioritises completeness with generous context, tolerating silence, false positives, and occasional merging of nearby exchanges rather than clipping or losing traffic. This should preserve sender/receiver exchanges separated by short pauses; diarisation is expected to help distinguish speakers and accidentally merged transmissions, but that remains to be validated. Each uploaded source clip remains immutable evidence. Processing may derive one or more logical transmissions, speaker turns, transcripts, or cleaned artefacts from it, and the design must leave room to reprocess the same source with different parameters without rewriting the evidence. Processing runs and their outputs are append-only: each records its workflow version, models, parameters, timestamps, status, and artefacts, while a separate designation identifies the current interpretation. Append-only tables are the default throughout the data model unless a concrete reason justifies deletion or overwriting. Multiple listener lifecycles may contribute to one durable logical-channel log, whether the channel is indefinite like 6IP or finite and incident-specific. The restricted website presents timestamp, inferred sender and recipient, transcript and confidence, and source-audio playback. Signed-in users may record attributable overrides without erasing machine output. Missing a transmission is the primary failure; imperfect inference is tolerable when uncertainty and audio fallback are clear, and approximately 30 seconds of latency is acceptable. The milestone is validated by a sustained 6IP shadow run demonstrating reliable capture, usable transcripts, and correct replay. Intelligence features follow only after that foundation is credible.
 
 Retention currently leans indefinite because only conversation clips are stored and few indefinite channels are expected, but the final policy is deferred until measured storage growth or a governance requirement makes the decision timely. FOV Raspberry Pi/SDR capture, fine-tuning from overrides, exact confidence semantics, and higher-level duty-officer/base-radio workflows remain later decisions rather than blockers for the shared-log milestone.
 
@@ -80,6 +80,8 @@ For the deployed MVP, the backend is deliberately narrow rather than absent. A f
 | C22 | Immutable audio objects and transmission occurrences are separate records. | Michael, Q24 | `audio_objects` is keyed by SHA-256; occurrences retain channel, capture time, listener, and workflow identity while sharing stored bytes. | Active |
 | C23 | Audio uses Supabase Storage for local development and the hosted MVP. | Michael, Q25 | The Go ingestion service uses the S3-compatible API; no separate MinIO, Spaces, or AWS S3 deployment is required for the MVP. | Active |
 | C24 | Listener segmentation prioritises completeness over storage and processing efficiency. | Michael, Q26 | Use generous context and tolerate silence, false positives, and occasional merged exchanges rather than clipping or missing radio traffic. | Active |
+| C25 | Uploaded source clips are immutable evidence; logical transmissions, speaker turns, transcripts, and cleaned media are derived artefacts. | Michael, Q27 | Processing and later reprocessing may reinterpret or regenerate derived outputs without modifying the captured source. | Active |
+| C26 | Data tables are append-only by default; deletion or overwriting requires a concrete justification. | Michael, Q28 | Processing runs and outputs accumulate with full provenance, while separate references or projections identify the current interpretation. | Active |
 
 ### Unknowns
 
@@ -114,7 +116,9 @@ For the deployed MVP, the backend is deliberately narrow rather than absent. A f
 | U27 | Whether a SHA-256 identifies only an immutable audio blob or the transmission occurrence itself. | Identical bytes may be retried, captured twice, replayed, or associated with different channels/times; this affects deduplication and audit history. | SHA-256 identifies the immutable audio object; separate occurrence rows carry operational identity. | Resolved |
 | U28 | Which S3-compatible object store holds audio locally and in the deployed MVP. | Determines whether storage stays inside Supabase, adds MinIO/Spaces, and how many credentials and services must be operated. | Use local and hosted Supabase Storage through its S3-compatible API for now. | Resolved |
 | U29 | How conservative listener-side speech segmentation should be. | Missing a transmission is the primary trust failure, while more pre-roll, post-roll, silence, and false positives increase storage and processing cost. | Completeness first: preserve generous context and accept silence, false positives, and occasional merging. | Resolved |
-| U30 | Whether an uploaded candidate clip is itself the durable transmission record or immutable evidence from which one or more logical transmissions or speaker turns are derived. | Conservative segmentation may combine nearby exchanges, while diarisation and later processing may identify boundaries not known at capture time. | Michael's data-model judgement. | Open |
+| U30 | Whether an uploaded candidate clip is itself the durable transmission record or immutable evidence from which one or more logical transmissions or speaker turns are derived. | Conservative segmentation may combine nearby exchanges, while diarisation and later processing may identify boundaries not known at capture time. | Preserve the source clip as immutable evidence and derive logical transmissions, turns, and other cleaned artefacts from it. | Resolved |
+| U31 | What history and provenance to retain when one source clip is processed repeatedly with different workflow versions, models, or parameters. | Determines whether derived results are append-only, replaceable, comparable, and safely associated with human overrides. | Retain every processing run and output; mark one successful run as the current interpretation without deleting or overwriting earlier data. | Resolved |
+| U32 | How an existing human correction behaves when a later processing run produces a new machine interpretation or changes derived boundaries. | A new model must not silently erase reviewed operational knowledge, but a correction tied to an old segmentation may not map cleanly to a new one. | Michael's correction-authority judgement. | Open |
 
 ### Learnings
 
@@ -163,6 +167,8 @@ For the deployed MVP, the backend is deliberately narrow rather than absent. A f
 | L41 | Byte-identical independent recordings are practically impossible because capture boundaries and encoding would have to match exactly; silence is the unimportant exception. | Michael, Q24 |
 | L42 | Supabase Storage is the provisional MVP object store because it preserves local/hosted parity and avoids another storage service; this can be revisited if implementation evidence exposes a material limitation. | Michael, Q25 |
 | L43 | Short gaps may separate sender and receiver speech within one logical exchange, so aggressive silence splitting could fragment useful context; the accepted counter-risk is merging two transmissions that occur close together. | Michael, Q26 |
+| L44 | Later cleanup passes may address common capture or segmentation defects and generate new derived artefacts; the same immutable clip may therefore need reprocessing with different parameters. | Michael, Q27 |
+| L45 | Processing history is append-only by default: later runs coexist with earlier results rather than deleting or overwriting them. | Michael, Q28 |
 
 ### Deferred decisions
 
@@ -175,6 +181,7 @@ For the deployed MVP, the backend is deliberately narrow rather than absent. A f
 | D5 | Production Temporal hosting topology. | When the Docker Compose deployment no longer meets reliability, operations, or cost needs. | Load, availability target, backup/restore needs, and managed-versus-self-hosted cost. | Michael | Deferred |
 | D6 | Terraform and production-grade infrastructure topology. | After the single-droplet Compose deployment proves the MVP and concrete operational needs emerge. | Availability, scaling, repeatability, security, and cost requirements. | Michael | Deferred |
 | D7 | Whether to replace Supabase Storage with another S3-compatible provider. | A concrete incompatibility, unacceptable cost, performance problem, or operational limitation appears during implementation or the 6IP run. | Measured API compatibility, storage growth, latency, reliability, and operating cost. | Michael | Deferred |
+| D8 | Which cleanup passes and derived media artefacts to add. | Representative 6IP clips reveal recurring defects that materially affect transcription, diarisation, attribution, or playback. | Failure corpus, operator impact, candidate transformations, and measured improvement. | Michael | Deferred |
 
 ## Phase 1 completion
 
@@ -182,18 +189,18 @@ The project-direction phase established the product outcome, shared first milest
 
 ## Pending question
 
-**Q27 — Captured clip versus logical transmission**
+**Q29 — Human corrections after reprocessing**
 
-**Question:** When conservative segmentation captures several speaker turns—or accidentally combines nearby exchanges—what should be the durable data model?
+**Question:** A user has corrected a transcript or station attribution, then a later processing run produces a different machine interpretation or changes the derived boundaries. Which result should the log treat as current?
 
-- **A. Clip is the occurrence:** one uploaded clip remains one transmission record; diarised speaker turns are nested inside it, but processing never changes its outer boundary.
-- **B. Clip is immutable evidence:** preserve the uploaded candidate clip, then derive one or more logical transmissions or speaker turns with time offsets; reprocessing may improve those boundaries without rewriting the source.
-- **C. Push-to-talk burst is the occurrence:** split every detected burst into a separate transmission and group related bursts only in the UI or later intelligence.
-- **D. Another model.**
+- **A. Human correction remains authoritative:** carry it forward across later processing until a user explicitly supersedes or withdraws it.
+- **B. New run starts unreviewed:** retain the correction against the earlier run, but show the newest machine result as current without applying that correction.
+- **C. Preserve the reviewed interpretation:** keep displaying the corrected result; show the new machine run as a candidate requiring review before it can become current.
+- **D. Another precedence rule.**
 
-My recommendation is **B**. It keeps the source audio and capture decision auditable while letting diarisation or later models repair boundaries without changing the evidence record.
+My recommendation is **C**. It keeps reviewed operational information authoritative without pretending an old correction can always be mapped safely onto changed time boundaries.
 
-**Purpose:** Keep capture identity, audio evidence, speaker turns, and operator-facing transmissions from collapsing into one concept now that segmentation is intentionally conservative.
+**Purpose:** Define the precedence between append-only machine runs and append-only human judgement without silently losing either.
 
 ## Chronological record
 
@@ -1034,6 +1041,64 @@ My recommendation is **B**. It keeps the source audio and capture decision audit
 **What this is trying to decide:** Keep capture identity, audio evidence, speaker turns, and operator-facing transmissions from collapsing into one concept now that segmentation is intentionally conservative.
 
 **Evidence basis:** Q2–Q6, Q23–Q24, and Q26; A13–A14; C3–C5, C21–C22, and C24; U30; L6–L9, L14–L17, L40–L41, and L43.
+
+**Answer received:** 2026-07-20T00:27:18+0800 (AWST)
+
+**Answer:**
+
+> Go with B. We'll always keep the source clip and treat it as immutable evidence, but maybe later on we'll add some passes that try to clean up common issues and generate derived artifacts. That implies we may need the ability to re-process a clip using different parameters at some point.
+
+**Interpretation:** Capture and interpretation are separate layers. The uploaded clip is the permanent evidence object. Logical transmissions, speaker turns, transcripts, and any cleaned audio are derived artefacts that may evolve as processing improves. Reprocessing is a required architectural capability, although the specific cleanup passes and user-facing controls can wait until recurring defects are observed.
+
+**Effect:** Resolves the durable identity boundary and moves the implementation frontier to processing-run provenance: whether repeated runs replace, selectively preserve, or append derived results.
+
+**Register updates:** C25, U31, L44, and D8 added; U30 resolved.
+
+### Q28 — Reprocessing history and provenance
+
+**Asked:** 2026-07-20T00:27:18+0800 (AWST)
+
+**Question:** When the same source clip is processed again with a different workflow version, model, or parameter set, what should happen to the earlier derived results?
+
+- **A. Append-only processing runs:** retain every run with its workflow version, model, parameters, timestamps, status, and outputs; mark one successful run as the current interpretation.
+- **B. Current result only:** replace previous machine-derived outputs while preserving only the immutable source clip and human overrides.
+- **C. Selective history:** retain the current run plus any result that was reviewed, corrected, or explicitly pinned; discard routine superseded runs.
+- **D. Another retention model.**
+
+My recommendation is **A**. Derived text and metadata are cheap, and append-only runs make reprocessing explainable, comparable, and reversible without pretending the newest model is automatically better.
+
+**What this is trying to decide:** Establish the provenance model that makes repeatable reprocessing safe before deciding workflow IDs, database tables, or correction behaviour.
+
+**Evidence basis:** Q6, Q13, Q23–Q24, and Q27; C5, C12, C21–C22, and C25; U31; L17, L26, L39–L41, and L44.
+
+**Answer received:** 2026-07-20T00:31:16+0800 (AWST)
+
+**Answer:**
+
+> A. We shouldn't delete or overwrite data - append only tables should be your default unless there is a good reason to do something different.
+
+**Interpretation:** Every processing attempt and its derived outputs should remain available with enough provenance to explain and reproduce it. A separate current-selection mechanism may change, but the underlying runs do not. This is broader than reprocessing: append-only storage is the default data-model posture, with mutation or deletion requiring an explicit, case-specific reason.
+
+**Effect:** Resolves processing-run retention and establishes a general persistence rule. The next frontier is precedence between append-only machine runs and previously reviewed human corrections.
+
+**Register updates:** C26, U32, and L45 added; U31 resolved.
+
+### Q29 — Human corrections after reprocessing
+
+**Asked:** 2026-07-20T00:31:16+0800 (AWST)
+
+**Question:** A user has corrected a transcript or station attribution, then a later processing run produces a different machine interpretation or changes the derived boundaries. Which result should the log treat as current?
+
+- **A. Human correction remains authoritative:** carry it forward across later processing until a user explicitly supersedes or withdraws it.
+- **B. New run starts unreviewed:** retain the correction against the earlier run, but show the newest machine result as current without applying that correction.
+- **C. Preserve the reviewed interpretation:** keep displaying the corrected result; show the new machine run as a candidate requiring review before it can become current.
+- **D. Another precedence rule.**
+
+My recommendation is **C**. It keeps reviewed operational information authoritative without pretending an old correction can always be mapped safely onto changed time boundaries.
+
+**What this is trying to decide:** Define the precedence between append-only machine runs and append-only human judgement without silently losing either.
+
+**Evidence basis:** Q6–Q7, Q27–Q28; C5–C7 and C25–C26; U32; L16–L18 and L44–L45.
 
 **Answer received:** _Pending_
 
